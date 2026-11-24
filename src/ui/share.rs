@@ -35,21 +35,6 @@ impl App {
             snapshot,
             opened_frame: ctx.cumulative_frame_nr(),
         };
-        #[cfg(target_arch = "wasm32")]
-        if let Ok(link) = &dialog.link
-            && let Some(window) = web_sys::window()
-            && window
-                .history()
-                .and_then(|history| {
-                    history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(link))
-                })
-                .is_err()
-        {
-            self.notify(
-                feedback::Kind::Error,
-                "Could not update the address bar. Use Copy link instead.",
-            );
-        }
         ctx.data_mut(|data| data.insert_temp(egui::Id::new("share_dialog"), dialog));
     }
 

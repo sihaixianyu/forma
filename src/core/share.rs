@@ -73,6 +73,11 @@ pub fn from_fragment(fragment: &str) -> Result<Option<Snapshot>, String> {
         .map_err(|_| "Invalid share snapshot".into())
 }
 
+pub fn clear_share_url(url: &str) -> Option<&str> {
+    let (base, fragment) = url.split_once('#')?;
+    fragment.starts_with("share=").then_some(base)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,5 +128,19 @@ mod tests {
         );
         assert!(from_fragment(&fragment).unwrap_err().contains("1 MiB"));
         assert!(from_fragment(&format!("#share=v1.{}", "a".repeat(MAX_LINK_LENGTH))).is_err());
+    }
+
+    #[test]
+    fn clear_share_url_strips_only_share_fragments() {
+        assert_eq!(
+            clear_share_url("https://example.com/forma/#share=v1.abc"),
+            Some("https://example.com/forma/")
+        );
+        assert_eq!(
+            clear_share_url("https://example.com/forma/?debug=1#share=v1.abc"),
+            Some("https://example.com/forma/?debug=1")
+        );
+        assert_eq!(clear_share_url("https://example.com/forma/#other"), None);
+        assert_eq!(clear_share_url("https://example.com/forma/"), None);
     }
 }

@@ -19,7 +19,10 @@ pub type Inputs = forma::share::Snapshot;
 pub fn inputs() -> Option<Inputs> {
     if let Some(window) = web_sys::window() {
         match forma::share::from_fragment(&window.location().hash().unwrap_or_default()) {
-            Ok(Some(snapshot)) => return Some(snapshot),
+            Ok(Some(snapshot)) => {
+                clear_share_url(&window);
+                return Some(snapshot);
+            }
             Err(error) => report_error(&format!(
                 "Could not open shared JSON: {error}. Local inputs retained."
             )),
@@ -27,4 +30,14 @@ pub fn inputs() -> Option<Inputs> {
         }
     }
     restored().and_then(|text| serde_json::from_str(&text).ok())
+}
+
+fn clear_share_url(window: &web_sys::Window) {
+    if let Ok(href) = window.location().href()
+        && let Some(original) = forma::share::clear_share_url(&href)
+        && let Ok(history) = window.history()
+        && let Ok(state) = history.state()
+    {
+        let _ = history.replace_state_with_url(&state, "", Some(original));
+    }
 }

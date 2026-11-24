@@ -4,7 +4,6 @@ let error = null;
 
 export async function loadSession() {
     // Pasting another share URL into this tab can be a fragment-only navigation.
-    // replaceState used by Share does not emit hashchange, so it keeps the editor intact.
     window.addEventListener('hashchange', () => {
         if (window.location.hash.startsWith('#share=')) window.location.reload();
     });
