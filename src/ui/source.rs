@@ -360,11 +360,8 @@ impl App {
                         output
                     },
                 );
-                if self.view == View::Compare
-                    && (scroll.state.offset.y - self.compare_scroll).abs() > 0.5
-                {
-                    self.compare_scroll = scroll.state.offset.y;
-                    ui.ctx().request_repaint();
+                if self.view == View::Compare {
+                    sync_compare_scroll(ui, &mut self.compare_scroll, &scroll);
                 }
             });
     }

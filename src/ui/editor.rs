@@ -437,6 +437,21 @@ pub(super) struct EditorViewport<'a> {
 pub(super) const EDITOR_GUTTER_WIDTH: f32 = 60.0;
 pub(super) const EDITOR_GUTTER_GAP: f32 = 3.0;
 
+pub(super) fn sync_compare_scroll(
+    ui: &egui::Ui,
+    shared: &mut f32,
+    scroll: &egui::scroll_area::ScrollAreaOutput<egui::text_edit::TextEditOutput>,
+) {
+    // A shorter pane clamps the requested offset to its own end. Only propagate
+    // movement relative to that local position, so its peer can scroll farther.
+    let limit = (scroll.content_size.y - scroll.inner_rect.height()).max(0.0);
+    let local = shared.min(limit);
+    if (scroll.state.offset.y - local).abs() > 0.5 {
+        *shared = scroll.state.offset.y;
+        ui.ctx().request_repaint();
+    }
+}
+
 pub(super) fn editor_scroll(
     ui: &mut egui::Ui,
     view: EditorViewport<'_>,

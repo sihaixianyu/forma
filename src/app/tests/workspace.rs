@@ -958,6 +958,16 @@ fn paths_collapse_only_when_the_full_text_exceeds_the_footer_width() {
     for (pointer, width, expected) in [
         ("/one/two", 1280.0, "~ > one > two"),
         (
+            "/alpha/bravo/charlie/delta/echo/foxtrot",
+            800.0,
+            "~ > alpha > ... > foxtrot",
+        ),
+        (
+            "/a/very_long_middle_segment_that_does_not_fit/b",
+            900.0,
+            "~ > a > ... > b",
+        ),
+        (
             "/one/two/three/four/five/six",
             1280.0,
             "~ > one > two > three > four > five > six",
@@ -965,7 +975,7 @@ fn paths_collapse_only_when_the_full_text_exceeds_the_footer_width() {
         (
             "/alpha/bravo/charlie/delta/echo/foxtrot",
             900.0,
-            "~ > alpha > ... > echo > foxtrot",
+            "~ > alpha > bravo > ... > echo > foxtrot",
         ),
         (
             "/alpha/bravo/charlie/delta/echo/foxtrot",
@@ -975,12 +985,12 @@ fn paths_collapse_only_when_the_full_text_exceeds_the_footer_width() {
         (
             "/a~1b/very_long_middle_segment/other_long_middle_segment/c~0d/six",
             900.0,
-            "~ > a/b > ... > c~d > six",
+            "~ > a/b > ... > six",
         ),
         (
             "/a/very_long_middle_segment_that_does_not_fit/b/c",
             900.0,
-            "~ > a > ... > b > c",
+            "~ > a > ... > c",
         ),
     ] {
         app.pointer = pointer.into();
@@ -1346,6 +1356,84 @@ fn first_double_click_selects_word_in_editable_and_readonly_source() {
                 *app.full_text, original,
                 "full source must remain unchanged"
             );
+        }
+    }
+}
+
+#[test]
+fn wheel_scrolls_wrapped_json_in_graph_and_either_compare_pane() {
+    let inner = serde_json::json!({"values": (0..2600).map(|i| format!("字段_{i:05}")).collect::<Vec<_>>()});
+    let text =
+        serde_json::json!({"extra":{"batch_decision_request":inner.to_string()}}).to_string();
+    for (view, editor, x) in [
+        (View::Graph, "forma_source", 300.0),
+        (View::Compare, "forma_source", 300.0),
+        (View::Compare, "forma_compare", 900.0),
+    ] {
+        let mut app = ready_app();
+        app.view = view;
+        let (sender, receiver) = mpsc::channel();
+        app.jobs = sender.into();
+        let mut previous_start = 0;
+        app.compare_text.clear();
+        app.editor.clear();
+        app.editable = true;
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        ui::configure(&ctx, false);
+        for frame in 0..12 {
+            let mut events = vec![egui::Event::PointerMoved(egui::pos2(x, 400.0))];
+            if frame == 1 {
+                ctx.memory_mut(|m| m.request_focus(egui::Id::new(editor)));
+                events.push(egui::Event::Paste(text.clone()));
+            }
+            if (4..10).contains(&frame) {
+                events.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -120.0),
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            if frame == 3 && app.view == View::Graph {
+                app.tick_automatic_jobs(app.auto_due.unwrap());
+                finish(
+                    &mut app,
+                    receiver.recv_timeout(Duration::from_secs(3)).unwrap(),
+                );
+            }
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    time: Some(frame as f64 * 0.2),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.workspace(ctx),
+            );
+            if frame >= 4 {
+                // The paint galley contains only visible rows. Numbered values
+                // make the first visible row unique even on one logical line.
+                let first = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(t) if t.galley.job.text == text => {
+                            Some(t.galley.rows[0].text())
+                        }
+                        _ => None,
+                    })
+                    .unwrap();
+                let start = text.find(&first).unwrap();
+                if frame < 10 {
+                    assert!(start > previous_start, "{editor} stalled at frame {frame}");
+                } else {
+                    assert!(start >= previous_start, "{editor} snapped back");
+                }
+                previous_start = start;
+            }
         }
     }
 }

@@ -428,10 +428,7 @@ impl App {
                     output
                 },
             );
-            if (scroll.state.offset.y - offset).abs() > 0.5 {
-                self.compare_scroll = scroll.state.offset.y;
-                ui.ctx().request_repaint();
-            }
+            sync_compare_scroll(ui, &mut self.compare_scroll, &scroll);
         });
     }
 }

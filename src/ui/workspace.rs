@@ -427,20 +427,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Path").size(12.0).color(p.muted));
             let full_path = path.join(" > ");
-            let full_width = ui
-                .painter()
-                .layout_no_wrap(full_path.clone(), FontId::monospace(12.0), p.text)
-                .size()
-                .x;
-            let path = if path.len() > 4 && full_width > ui.available_width() {
-                format!(
-                    "{} > ... > {}",
-                    path[..2].join(" > "),
-                    path[path.len() - 2..].join(" > ")
-                )
-            } else {
-                full_path.clone()
-            };
+            let path = fit_footer_path(ui, &path, &full_path, p.text);
             let response = ui.add(
                 egui::Label::new(RichText::new(&path).monospace().size(12.0).color(p.text))
                     .truncate()
@@ -655,4 +642,56 @@ impl App {
             }
         });
     }
+}
+
+fn fit_footer_path(ui: &egui::Ui, parts: &[String], full: &str, color: Color32) -> String {
+    let width = ui.available_width();
+    let measure = |text: &str| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), FontId::monospace(12.0), color)
+    };
+    let layout = measure(full);
+    if layout.size().x <= width || parts.len() < 2 {
+        return full.to_owned();
+    }
+
+    // The root marker is fixed. Add one path segment on each side together.
+    let dirs = &parts[1..];
+    let mut best = None;
+    for count in 1..=(dirs.len() - 1) / 2 {
+        let candidate = format!(
+            "{} > ... > {}",
+            parts[..=count].join(" > "),
+            dirs[dirs.len() - count..].join(" > ")
+        );
+        if measure(&candidate).size().x > width {
+            break;
+        }
+        best = Some(candidate);
+    }
+    best.unwrap_or_else(|| {
+        // If the outermost pair is too wide, shorten the keys at the middle.
+        let first = measure(&dirs[0]);
+        let last = measure(dirs.last().unwrap());
+        let paired = dirs.len() > 1;
+        let marker = if paired { " > ... > " } else { "..." };
+        let space = (width - measure(&format!("~ > {marker}")).size().x).max(0.0);
+        let left = if paired {
+            first.size().x.min((space * 0.5).max(space - last.size().x))
+        } else {
+            0.0
+        };
+        let head = first.rows[0]
+            .glyphs
+            .iter()
+            .take_while(|g| g.pos.x + g.advance_width <= left)
+            .map(|g| g.chr)
+            .collect::<String>();
+        let row = &last.rows[0];
+        let start = row
+            .glyphs
+            .partition_point(|g| row.size.x - g.pos.x > space - left);
+        let tail = row.glyphs[start..].iter().map(|g| g.chr).collect::<String>();
+        format!("~ > {head}{marker}{tail}")
+    })
 }
