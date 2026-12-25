@@ -92,25 +92,23 @@ impl App {
         }
         let can_navigate = !self.busy && !self.differences.is_empty();
         let viewport = ui.ctx().content_rect();
-        let middle = viewport.left() + viewport.width() * self.split_ratio;
-        let bounds = egui::Rect::from_min_max(
-            egui::pos2(
-                if right_pane { middle } else { viewport.left() },
-                ui.cursor().top(),
-            ),
-            egui::pos2(
-                if right_pane { viewport.right() } else { middle },
-                ui.cursor().top() + 26.0,
-            ),
+        let mut bounds = egui::Rect::from_min_size(
+            egui::pos2(viewport.left(), ui.cursor().top()),
+            Vec2::new(viewport.width(), 26.0),
         );
-        ui.painter()
-            .with_clip_rect(viewport)
-            .rect_filled(bounds, 0, p.subtle);
-        ui.painter().with_clip_rect(viewport).vline(
-            middle,
-            bounds.y_range(),
-            Stroke::new(1.0, p.border),
-        );
+        let painter = ui.painter().with_clip_rect(viewport);
+        if stacked(viewport) {
+            painter.rect_filled(bounds, 0, p.subtle);
+        } else {
+            let middle = viewport.left() + viewport.width() * self.split_ratio;
+            if right_pane {
+                bounds.min.x = middle;
+            } else {
+                bounds.max.x = middle;
+            }
+            painter.rect_filled(bounds, 0, p.subtle);
+            painter.vline(middle, bounds.y_range(), Stroke::new(1.0_f32, p.border));
+        }
         ui.scope_builder(egui::UiBuilder::new(), |ui| {
             egui::Frame::new()
                 .inner_margin(egui::Margin::symmetric(8, 3))
@@ -290,14 +288,7 @@ impl App {
                         egui::TextStyle::Monospace,
                         FontId::monospace(typography.font_size),
                     );
-                    let wrap_width = if self.view == View::Compare {
-                        (ui.ctx().content_rect().width()
-                            * self.split_ratio.min(1.0 - self.split_ratio)
-                            - 120.0)
-                            .max(80.0)
-                    } else {
-                        ui.available_width().max(80.0)
-                    };
+                    let wrap_width = self.editor_wrap_width(ui);
                     let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _width: f32| {
                         let galley = self.compare_code.layout_width_with_typography(
                             ui,

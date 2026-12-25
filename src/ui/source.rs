@@ -1,8 +1,7 @@
 use super::*;
 
 impl App {
-    pub(super) fn source_actions(&mut self, ui: &mut egui::Ui, p: Palette) {
-        let compact = ui.ctx().content_rect().width() < 1000.0;
+    pub(super) fn source_actions(&mut self, ui: &mut egui::Ui, p: Palette, compact: bool) {
         ui.add_enabled_ui(!self.busy || self.automatic_job, |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.spacing_mut().interact_size = Vec2::new(0.0, 24.0);
@@ -198,14 +197,7 @@ impl App {
                             egui::TextStyle::Monospace,
                             FontId::monospace(typography.font_size),
                         );
-                        let wrap_width = if self.view == View::Compare {
-                            (ui.ctx().content_rect().width()
-                                * self.split_ratio.min(1.0 - self.split_ratio)
-                                - 120.0)
-                                .max(80.0)
-                        } else {
-                            ui.available_width().max(80.0)
-                        };
+                        let wrap_width = self.editor_wrap_width(ui);
                         let mut layouter =
                             |ui: &egui::Ui, text: &dyn egui::TextBuffer, _width: f32| {
                                 let galley = self.code.layout_width_with_typography(

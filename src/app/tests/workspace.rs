@@ -1437,3 +1437,106 @@ fn wheel_scrolls_wrapped_json_in_graph_and_either_compare_pane() {
         }
     }
 }
+
+#[test]
+fn resizing_switches_compare_panes_and_pointer_target_together() {
+    let mut app = ready_app();
+    app.view = View::Compare;
+    app.split_ratio = 0.4;
+    let ctx = egui::Context::default();
+    ui::install_fonts(&ctx);
+    ui::configure(&ctx, false);
+    for (width, height, bottom) in [
+        (1000.0, 800.0, false),
+        (600.0, 900.0, true),
+        (800.0, 800.0, false),
+    ] {
+        let pos = egui::pos2(100.0, 650.0);
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, height),
+                )),
+                events: vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                ..Default::default()
+            },
+            |ctx| app.workspace(ctx),
+        );
+        assert_eq!(app.active_right, bottom);
+        assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::LineSegment { points: [a,b], .. } if if bottom {
+                (a.y - (68.0 + (height - 68.0) * 0.4)).abs() < 1.0 && b.x - a.x == width
+            } else {
+                (a.x - width * 0.4).abs() < 1.0 && b.y - a.y > 500.0
+            }
+        )));
+        let _ = ctx.run(
+            egui::RawInput {
+                events: vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ctx| app.workspace(ctx),
+        );
+    }
+}
+
+#[test]
+fn header_leaves_space_for_mode_selector_at_narrow_widths_and_extreme_splits() {
+    let mut app = ready_app();
+    let ctx = egui::Context::default();
+    ui::install_fonts(&ctx);
+    ui::configure(&ctx, false);
+    for (width, height, ratio) in [
+        (320.0, 844.0, 0.5),
+        (1000.0, 1100.0, 0.5),
+        (900.0, 800.0, 0.7),
+        (1280.0, 800.0, 0.65),
+        (1280.0, 800.0, 0.5),
+    ] {
+        app.split_ratio = ratio;
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, height),
+                )),
+                ..Default::default()
+            },
+            |ctx| app.workspace(ctx),
+        );
+        let label = |suffix: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.job.text.ends_with(suffix) => {
+                        Some(t.galley.rect.translate(t.pos.to_vec2()))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let graph = label("Graph");
+        let compare = label("Compare");
+        let sort = label("\u{f0dc}");
+        assert!(label("\u{f09b}").right() + 8.0 < graph.left());
+        assert!(
+            sort.top() > compare.bottom() || sort.left() > compare.right() + 8.0,
+            "width={width}, ratio={ratio}"
+        );
+    }
+}

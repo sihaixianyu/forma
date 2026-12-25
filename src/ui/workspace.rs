@@ -3,6 +3,27 @@ use super::*;
 impl App {
     pub fn workspace(&mut self, ctx: &egui::Context) {
         let p = palette(self.dark);
+        let viewport = ctx.content_rect();
+        let vertical = stacked(viewport);
+        const MODE_WIDTH: f32 = 177.0;
+        const HEADER_GAP: f32 = 8.0;
+        // Include the theme and typography controls in both toolbar widths.
+        const ICON_TOOLBAR: f32 = 288.0;
+        const LABELED_TOOLBAR: f32 = 490.0;
+        let centered =
+            vertical || viewport.width() < 800.0 || (self.graph_wide && self.view == View::Graph);
+        let mode_x = if centered {
+            viewport.center().x
+        } else {
+            viewport.left() + viewport.width() * self.split_ratio
+        };
+        let mode_left = (mode_x - MODE_WIDTH * 0.5)
+            .max(viewport.left() + 8.0 + 26.0 + 12.0 + 20.0 + HEADER_GAP);
+        let actions_left = mode_left + MODE_WIDTH + HEADER_GAP;
+        let remaining = viewport.right() - 8.0 - actions_left;
+        let two_rows = remaining < ICON_TOOLBAR;
+        let compact = remaining < LABELED_TOOLBAR;
+        let header_height = APP_HEADER_HEIGHT + if two_rows { 32.0 } else { 0.0 };
         ctx.data_mut(|data| {
             data.insert_temp(
                 egui::Id::new("forma_only_differences"),
@@ -12,10 +33,14 @@ impl App {
         if ctx.input(|input| input.pointer.any_pressed())
             && let Some(mouse) = ctx.input(|input| input.pointer.interact_pos())
         {
-            let rect = ctx.content_rect();
-            if rect.contains(mouse) && mouse.y > rect.top() + APP_HEADER_HEIGHT {
-                self.active_right = (self.graph_wide && self.view == View::Graph)
-                    || mouse.x > rect.left() + rect.width() * self.split_ratio;
+            let (_, area) = viewport.split_top_bottom_at_y(viewport.top() + header_height);
+            if area.contains(mouse) {
+                let (first, _, second) = pane_rects(area, self.split_ratio, vertical);
+                if (self.graph_wide && self.view == View::Graph) || second.contains(mouse) {
+                    self.active_right = true;
+                } else if first.contains(mouse) {
+                    self.active_right = false;
+                }
             }
         }
         self.search_shortcuts(ctx);
@@ -37,14 +62,21 @@ impl App {
         }
 
         egui::TopBottomPanel::top("app_header")
-            .exact_height(APP_HEADER_HEIGHT)
+            .exact_height(header_height)
             .frame(
                 egui::Frame::new()
                     .fill(p.surface)
                     .inner_margin(egui::Margin::symmetric(8, 4)),
             )
             .show(ctx, |ui| {
-                let header = ui.max_rect();
+                let mut header = ui.max_rect();
+                let mut actions = header;
+                if two_rows {
+                    header.max.y -= 32.0;
+                    actions.min.y += 32.0;
+                } else {
+                    actions.min.x = actions_left;
+                }
                 let mut left = ui.new_child(
                     egui::UiBuilder::new()
                         .id_salt("header_brand")
@@ -53,21 +85,17 @@ impl App {
                 );
                 left.spacing_mut().item_spacing.x = 0.0;
                 app_logo(&mut left, p, 26.0);
-                left.add_space(12.0);
-                brand_title(&mut left, self.dark);
+                if mode_left - header.left() >= 150.0 {
+                    left.add_space(12.0);
+                    brand_title(&mut left, self.dark);
+                }
                 left.add_space(12.0);
                 repository_link(&mut left, p);
 
-                let viewport = ctx.content_rect();
-                let mode_center = egui::pos2(
-                    if self.graph_wide && self.view == View::Graph {
-                        viewport.center().x
-                    } else {
-                        viewport.left() + viewport.width() * self.split_ratio
-                    },
-                    header.center().y,
+                let mode_rect = egui::Rect::from_min_size(
+                    egui::pos2(mode_left, header.top()),
+                    Vec2::new(MODE_WIDTH, 28.0),
                 );
-                let mode_rect = egui::Rect::from_center_size(mode_center, Vec2::new(177.0, 28.0));
                 let mut center = ui.new_child(
                     egui::UiBuilder::new()
                         .id_salt("header_mode")
@@ -79,7 +107,7 @@ impl App {
                 let mut right = ui.new_child(
                     egui::UiBuilder::new()
                         .id_salt("header_actions")
-                        .max_rect(header)
+                        .max_rect(actions)
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
                 right.spacing_mut().item_spacing.x = 4.0;
@@ -121,7 +149,7 @@ impl App {
                         .stroke(Stroke::new(1.0_f32, p.border))
                         .corner_radius(7)
                         .inner_margin(1)
-                        .show(ui, |ui| self.source_actions(ui, p));
+                        .show(ui, |ui| self.source_actions(ui, p, compact));
                 });
             });
 
@@ -130,9 +158,11 @@ impl App {
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
                 let full_area = ui.available_rect_before_wrap();
-                let mut area = full_area;
-                area.max.y = (area.bottom() - 26.0).max(area.top());
+                let split_footer = |rect: egui::Rect| {
+                    rect.split_top_bottom_at_y((rect.bottom() - 26.0).max(rect.top()))
+                };
                 if self.graph_wide && self.view == View::Graph {
+                    let (area, footer) = split_footer(full_area);
                     let mut pane = ui.new_child(
                         egui::UiBuilder::new()
                             .id_salt("right_pane")
@@ -140,19 +170,29 @@ impl App {
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
                     self.explorer(&mut pane, p);
+                    self.path_footer(ui, footer, p, "wide_path_footer", false);
                 } else {
-                    let split = pane_rects(area, self.split_ratio);
+                    let (first, divider, second) =
+                        pane_rects(full_area, self.split_ratio, vertical);
+                    let (left_area, left_footer) = split_footer(first);
+                    let (right_area, right_footer) = split_footer(second);
                     let handle = ui
                         .interact(
-                            split.1,
+                            divider,
                             ui.id().with("split_handle"),
                             egui::Sense::click_and_drag(),
                         )
-                        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                        .on_hover_cursor(if vertical {
+                            egui::CursorIcon::ResizeVertical
+                        } else {
+                            egui::CursorIcon::ResizeHorizontal
+                        });
                     if handle.dragged() {
                         if let Some(mouse) = handle.interact_pointer_pos() {
-                            self.split_ratio =
-                                ((mouse.x - area.left()) / area.width()).clamp(0.3, 0.7);
+                            let axis = usize::from(vertical);
+                            self.split_ratio = ((mouse[axis] - full_area.min[axis])
+                                / full_area.size()[axis])
+                                .clamp(0.3, 0.7);
                         }
                         ui.ctx().request_repaint();
                     }
@@ -165,25 +205,29 @@ impl App {
                         p.border
                     };
                     ui.painter().line_segment(
-                        [split.1.center_top(), split.1.center_bottom()],
+                        if vertical {
+                            [divider.left_center(), divider.right_center()]
+                        } else {
+                            [divider.center_top(), divider.center_bottom()]
+                        },
                         Stroke::new(1.0_f32, color),
                     );
                     let mut left = ui.new_child(
                         egui::UiBuilder::new()
                             .id_salt("left_pane")
-                            .max_rect(split.0)
+                            .max_rect(left_area)
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
                     let mut right = ui.new_child(
                         egui::UiBuilder::new()
                             .id_salt("right_pane")
-                            .max_rect(split.2)
+                            .max_rect(right_area)
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
                     let right_first = self.view == View::Compare
                         && ui
                             .input(|input| input.pointer.hover_pos())
-                            .map_or(self.active_right, |pos| split.2.contains(pos));
+                            .map_or(self.active_right, |pos| right_area.contains(pos));
                     // Resolve the pane receiving scroll input first, then draw its peer
                     // with the same final offset in this frame.
                     if right_first {
@@ -193,8 +237,15 @@ impl App {
                         self.source_panel(&mut left, p);
                         self.explorer(&mut right, p);
                     }
+                    self.path_footer(ui, left_footer, p, "left_path_footer", false);
+                    self.path_footer(
+                        ui,
+                        right_footer,
+                        p,
+                        "right_path_footer",
+                        self.view == View::Compare,
+                    );
                 }
-                self.path_footer(ui, full_area, p);
             });
         if self.view == View::Compare {
             let enabled = ctx.data(|data| {
@@ -437,71 +488,57 @@ impl App {
         });
     }
 
-    fn path_footer(&self, ui: &mut egui::Ui, area: egui::Rect, p: Palette) {
-        let footer = egui::Rect::from_min_max(
-            egui::pos2(area.left(), (area.bottom() - 26.0).max(area.top())),
-            area.max,
-        );
-        ui.painter().rect_filled(footer, 0, p.subtle);
+    fn path_footer(
+        &self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        p: Palette,
+        id: &str,
+        right_input: bool,
+    ) {
+        ui.painter().rect_filled(rect, 0, p.subtle);
         ui.painter().hline(
-            footer.x_range(),
-            footer.top() + 0.5,
+            rect.x_range(),
+            rect.top() + 0.5,
             Stroke::new(1.0_f32, p.border),
         );
-        let wide = self.graph_wide && self.view == View::Graph;
-        let (left, divider, right) = pane_rects(footer, self.split_ratio);
-        let panes = if wide {
-            vec![("wide_path_footer", footer, false)]
-        } else {
-            ui.painter().vline(
-                divider.center().x,
-                footer.y_range(),
-                Stroke::new(1.0_f32, p.border),
-            );
-            vec![
-                ("left_path_footer", left, false),
-                ("right_path_footer", right, self.view == View::Compare),
-            ]
-        };
-        for (id, rect, right_input) in panes {
-            let bounds = rect.shrink2(Vec2::new(8.0, 3.0));
-            let (status, color) = self.json_status(right_input, p);
-            let status_width = ui
-                .painter()
-                .layout_no_wrap(status.into(), FontId::proportional(11.0), color)
-                .size()
-                .x
-                + 14.0;
-            let status_rect = egui::Rect::from_min_max(
-                egui::pos2(bounds.right() - status_width, bounds.top()),
-                bounds.max,
-            );
-            let path_rect = egui::Rect::from_min_max(
-                bounds.min,
-                egui::pos2(
-                    (status_rect.left() - 10.0).max(bounds.left()),
-                    bounds.bottom(),
-                ),
-            );
-            let mut pane = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(id)
-                    .max_rect(path_rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            pane.set_clip_rect(rect.intersect(ui.clip_rect()));
-            pane.spacing_mut().interact_size.y = 20.0;
-            self.path_bar(&mut pane, p, right_input);
-            let mut status_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt((id, "status"))
-                    .max_rect(status_rect)
-                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
-            );
-            status_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-            status_ui.spacing_mut().interact_size.y = 20.0;
-            badge(&mut status_ui, status, color, p.surface);
-        }
+        let bounds = rect.shrink2(Vec2::new(8.0, 3.0));
+        let (status, color) = self.json_status(right_input, p);
+        let status_width = ui
+            .painter()
+            .layout_no_wrap(status.into(), FontId::proportional(11.0), color)
+            .size()
+            .x
+            + 14.0;
+        let status_rect = egui::Rect::from_min_max(
+            egui::pos2(bounds.right() - status_width, bounds.top()),
+            bounds.max,
+        );
+        let path_rect = egui::Rect::from_min_max(
+            bounds.min,
+            egui::pos2(
+                (status_rect.left() - 10.0).max(bounds.left()),
+                bounds.bottom(),
+            ),
+        );
+        let mut pane = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt(id)
+                .max_rect(path_rect)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        pane.set_clip_rect(rect.intersect(ui.clip_rect()));
+        pane.spacing_mut().interact_size.y = 20.0;
+        self.path_bar(&mut pane, p, right_input);
+        let mut status_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt((id, "status"))
+                .max_rect(status_rect)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        status_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        status_ui.spacing_mut().interact_size.y = 20.0;
+        badge(&mut status_ui, status, color, p.surface);
     }
 
     pub(super) fn json_status(&self, right_input: bool, p: Palette) -> (&'static str, Color32) {
@@ -538,7 +575,7 @@ impl App {
         let (rect, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
         let viewport = ui.ctx().content_rect();
-        let (left, right) = if self.graph_wide && self.view == View::Graph {
+        let (left, right) = if stacked(viewport) || (self.graph_wide && self.view == View::Graph) {
             (viewport.left(), viewport.right())
         } else if right_pane {
             (rect.left() - PANE_GAP * 0.5, viewport.right())
@@ -691,7 +728,10 @@ fn fit_footer_path(ui: &egui::Ui, parts: &[String], full: &str, color: Color32) 
         let start = row
             .glyphs
             .partition_point(|g| row.size.x - g.pos.x > space - left);
-        let tail = row.glyphs[start..].iter().map(|g| g.chr).collect::<String>();
+        let tail = row.glyphs[start..]
+            .iter()
+            .map(|g| g.chr)
+            .collect::<String>();
         format!("~ > {head}{marker}{tail}")
     })
 }

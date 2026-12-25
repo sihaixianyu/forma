@@ -38,7 +38,7 @@ fn wrapped_comparison_keeps_following_lines_aligned_and_cursor_offsets_intact() 
 fn equal_split_has_mirrored_pane_dimensions() {
     for size in [Vec2::new(1240.0, 660.0), Vec2::new(760.0, 460.0)] {
         let area = egui::Rect::from_min_size(egui::pos2(20.0, 100.0), size);
-        let (left, gap, right) = pane_rects(area, 0.5);
+        let (left, gap, right) = pane_rects(area, 0.5, stacked(area));
         assert_eq!(left.size(), right.size());
         assert_eq!(left.top(), right.top());
         assert_eq!(left.bottom(), right.bottom());

@@ -471,17 +471,40 @@ pub(super) fn badge(ui: &mut egui::Ui, text: &str, color: Color32, fill: Color32
 
 pub(super) const PANE_GAP: f32 = 6.0;
 
-pub(super) fn pane_rects(area: egui::Rect, ratio: f32) -> (egui::Rect, egui::Rect, egui::Rect) {
-    let middle = area.left() + area.width() * ratio;
-    let gap = PANE_GAP;
-    (
-        egui::Rect::from_min_max(area.min, egui::pos2(middle - gap * 0.5, area.bottom())),
-        egui::Rect::from_min_max(
-            egui::pos2(middle - gap * 0.5, area.top()),
-            egui::pos2(middle + gap * 0.5, area.bottom()),
-        ),
-        egui::Rect::from_min_max(egui::pos2(middle + gap * 0.5, area.top()), area.max),
-    )
+pub(super) fn stacked(viewport: egui::Rect) -> bool {
+    viewport.height() > viewport.width()
+}
+
+pub(super) fn pane_rects(
+    area: egui::Rect,
+    ratio: f32,
+    stacked: bool,
+) -> (egui::Rect, egui::Rect, egui::Rect) {
+    let axis = usize::from(stacked);
+    let middle = area.min[axis] + area.size()[axis] * ratio;
+    let mut divider = area;
+    divider.min[axis] = (middle - PANE_GAP * 0.5).max(area.min[axis]);
+    divider.max[axis] = (middle + PANE_GAP * 0.5).min(area.max[axis]);
+    let mut first = area;
+    let mut second = area;
+    first.max[axis] = divider.min[axis];
+    second.min[axis] = divider.max[axis];
+    (first, divider, second)
+}
+
+impl App {
+    pub(super) fn editor_wrap_width(&self, ui: &egui::Ui) -> f32 {
+        if self.view != View::Compare {
+            return ui.available_width().max(80.0);
+        }
+        let viewport = ui.ctx().content_rect();
+        let width = if stacked(viewport) {
+            viewport.width()
+        } else {
+            viewport.width() * self.split_ratio.min(1.0 - self.split_ratio)
+        };
+        (width - 120.0).max(80.0)
+    }
 }
 
 pub(super) fn align_content(ui: &mut egui::Ui, top: f32, height: f32) {
