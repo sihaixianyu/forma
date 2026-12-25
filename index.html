@@ -4,7 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f7f8fc" />
-    <title>Forma</title>
+    <title>Forma – Online JSON Editor, Visualizer &amp; Diff Tool</title>
+    <meta name="description" content="Explore JSON as a graph, compare arrays by ID, and format or minify JSON for free. Forma processes your data locally in your browser." />
+    <link rel="canonical" href="https://sihaixianyu.github.io/forma/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Forma – Online JSON Editor, Visualizer &amp; Diff Tool" />
+    <meta property="og:description" content="Explore JSON as a graph, compare arrays by ID, and format or minify JSON for free. Forma processes your data locally in your browser." />
+    <meta property="og:url" content="https://sihaixianyu.github.io/forma/" />
+    <meta property="og:image" content="https://sihaixianyu.github.io/forma/light.png" />
+    <meta property="og:image:alt" content="Forma showing JSON source alongside an interactive graph" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link data-trunk rel="copy-file" href="docs/screenshots/light.png" />
+    <link data-trunk rel="copy-file" href="docs/guides/guides.css" />
+    <link data-trunk rel="copy-file" href="docs/screenshots/compare-light.png" />
     <link data-trunk rel="copy-file" href="packaging/forma.svg" />
     <link data-trunk rel="copy-file" href="packaging/forma-worker.js" />
     <link rel="icon" type="image/svg+xml" href="forma.svg?v=3" />
@@ -54,16 +66,28 @@
       body { position: fixed; inset: 0; background: #f7f8fc; color: #343a4d; }
       canvas { position: fixed; inset: 0; width: 100%; height: 100%;
         display: block; touch-action: none; }
-      #loading { position: fixed; inset: 0; display: grid; place-items: center;
+      #loading { position: fixed; inset: 0; display: grid; place-items: center; align-content: center; overflow: auto;
         font: 16px system-ui, sans-serif; text-align: center; padding: 24px; }
+      #loading h1 { font-size: 1.5rem; margin: 0; }
+      #loading nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+      #loading a { color: inherit; }
       @media (prefers-color-scheme: dark) {
         body { background: #151822; color: #e1e5f0; }
       }
     </style>
   </head>
   <body>
-    <canvas id="forma" aria-label="Forma editor"></canvas>
-    <!-- Startup errors replace this status text and are mirrored to forma-debug.log. -->
-    <div id="loading" role="status">Loading Forma…</div>
+    <canvas id="forma" aria-label="Forma JSON editor"></canvas>
+    <div id="loading">
+      <h1>Forma JSON editor</h1>
+      <p role="status">Loading Forma… Explore the guides while you wait.</p>
+      <nav>
+        <a href="./json-visualizer/">JSON visualizer</a>
+        <a href="./json-graph/">JSON graph navigation</a>
+        <a href="./json-diff/">JSON diff</a>
+        <a href="./json-formatter/">JSON formatter</a>
+        <a href="./zh/" lang="zh-CN">中文使用指南</a>
+      </nav>
+    </div>
   </body>
 </html>

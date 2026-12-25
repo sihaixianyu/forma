@@ -43,3 +43,8 @@ port = 8080
 
 [watch]
 ignore = ["forma-debug.log"]
+
+[[hooks]]
+stage = "post_build"
+command = "python3"
+command_arguments = ["scripts/build-guides.py"]

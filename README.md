@@ -1,9 +1,11 @@
-# Forma
+# Forma – Visual JSON Editor & Smart Diff Tool
 
 A Rust JSON editor for desktop and browser. Explore JSON as a graph, or paste two
 documents for an automatic, aligned comparison.
 
 [Open web app](https://sihaixianyu.github.io/forma/) · [Desktop downloads](https://github.com/sihaixianyu/forma/releases)
+
+[JSON visualizer](https://sihaixianyu.github.io/forma/json-visualizer/) · [Graph navigation](https://sihaixianyu.github.io/forma/json-graph/) · [JSON diff](https://sihaixianyu.github.io/forma/json-diff/) · [JSON formatter](https://sihaixianyu.github.io/forma/json-formatter/) · [中文指南](https://sihaixianyu.github.io/forma/zh/)
 
 ## UI
 
@@ -91,7 +93,7 @@ cargo run --release --locked -- /path/to/document.json
 `cargo build --release --locked` writes `target/release/forma`
 (`target/release/forma.exe` on Windows).
 
-Browser mode, with [Trunk](https://trunkrs.dev/) installed:
+Browser mode requires [Trunk](https://trunkrs.dev/) and Python 3.9+ for the static guides and sitemap:
 
 ```sh
 rustup target add wasm32-unknown-unknown
